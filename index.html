@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1633">
-<meta name="app-versao" content="1897531603">
+<meta name="app-versao" content="1897531604">
 <title>Barbearia Pontal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
@@ -1153,7 +1153,9 @@ function carregarAgenda(){
         escapeHtml(a.cliente) + " · " + escapeHtml(a.servico) +
         (a.status === "pendente" ? "<br><b>Pedido de última hora — confirma se dá tempo?</b>" : "") +
         (ehMestre() ? " · " + escapeHtml(a.barbeiro) : "") +
-        (a.telefone ? "<br>" + escapeHtml(a.telefone) : "") + "</div></div>";
+        (a.telefone ? "<br>" + escapeHtml(a.telefone) : "") +
+        (a.avaliacao ? "<br><span style=\"color:#e8b93e\">" + "★".repeat(a.avaliacao) + "☆".repeat(5 - a.avaliacao) + "</span>" : "") +
+        "</div></div>";
       var acoes = document.createElement("div"); acoes.className = "acoes";
       var linkWa = !a.telefone ? null : linkWhatsApp(a.telefone, "Olá " + a.cliente + "! Lembrete da Barbearia Pontal: seu horário é " +
         dayLabel(a.data, dateKey(new Date())) + " às " + a.hora + " com " + a.barbeiro + ". Te esperamos!");
@@ -1517,6 +1519,14 @@ function abrirDestinoNotificacao(d){
     abrirAgenda(); aplicarDestinoBarbeiro(d); mostrarPopNotif(d);
     return;
   }
+  if (d.tipo === "avaliacao"){
+    if (presoNaArea()){ abrirAgenda(); return; }
+    if (entradaPendente() || !clienteSalvo()){ mostrarEntrada(); return; }
+    $("viewEntrada").classList.add("hidden");
+    showView("cliente");
+    setTimeout(function(){ verificarAvaliacao(true); }, 600);
+    return;
+  }
   /* cliente: vai pro horário dele */
   if (presoNaArea()){ abrirAgenda(); return; }
   $("viewEntrada").classList.add("hidden");
@@ -1713,6 +1723,91 @@ function verificarLembretes(){
   if (mudou) try { localStorage.setItem("pontal_lembretes", JSON.stringify(lista)); } catch(e){}
 }
 
+/* ===== Avaliação do corte (1h depois do horário) =====
+   Cliente abre o app 1h ou mais depois do horário marcado (não
+   cancelado, não pendente/recusado, até 7 dias depois): pop com
+   5 estrelas. Nota grava no agendamento (campo avaliacao); "Agora
+   não" marca avaliacaoDispensada e não pede de novo pra aquele
+   agendamento. O remetente também manda push 1h depois. */
+var _avalAg = null, _avalNota = 0, _avalUltimaChecagem = 0;
+function verificarAvaliacao(forcar){
+  if (!db || eu || presoNaArea()) return;
+  var m = $("modalAvaliacao");
+  if (!m || m.style.display === "flex") return;
+  if (entradaPendente()) return;
+  var c = clienteSalvo(); if (!c || !c.whats) return;
+  var ve = $("viewEntrada");
+  if (ve && !ve.classList.contains("hidden")) return;
+  var agora = Date.now();
+  if (!forcar && agora - _avalUltimaChecagem < 60000) return;
+  _avalUltimaChecagem = agora;
+  db.collection(COL_AG).where("telefone", "==", c.whats).get().then(function(snap){
+    var elegiveis = snap.docs.map(function(d){ var x = d.data(); x.id = d.id; return x; })
+      .filter(function(a){
+        if (a.status === "cancelado" || a.status === "pendente") return false;
+        if (a.origem === "historico" || a.avaliacao || a.avaliacaoDispensada) return false;
+        if (!a.data || !a.hora) return false;
+        var quando = parseKey(a.data);
+        quando.setHours(+a.hora.split(":")[0], +a.hora.split(":")[1], 0, 0);
+        var passou = Date.now() - quando.getTime();
+        return passou >= 60*60*1000 && passou <= 7*24*60*60*1000;
+      })
+      .sort(function(x, y){ return (x.data + x.hora) < (y.data + y.hora) ? 1 : -1; });
+    if (!elegiveis.length) return;
+    if (eu || entradaPendente()) return;
+    _avalAg = elegiveis[0]; _avalNota = 0;
+    $("avaliacaoTexto").innerHTML = escapeHtml(_avalAg.servico || "Corte") +
+      " com <b>" + escapeHtml(_avalAg.barbeiro || "") + "</b><br>" +
+      dayLabel(_avalAg.data, dateKey(new Date())) + " às <b>" + escapeHtml(_avalAg.hora) + "</b>" +
+      "<br>Toque nas estrelas pra dar sua nota.";
+    renderEstrelasAvaliacao();
+    $("btnEnviarAvaliacao").disabled = true;
+    m.style.display = "flex";
+  }).catch(function(){});
+}
+function renderEstrelasAvaliacao(){
+  var el = $("avaliacaoEstrelas"); el.innerHTML = "";
+  for (var i = 1; i <= 5; i++){
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = i <= _avalNota ? "★" : "☆";
+    b.setAttribute("aria-label", i + (i === 1 ? " estrela" : " estrelas"));
+    b.style.cssText = "background:none;border:0;box-shadow:none;font-size:2.6rem;line-height:1;padding:6px 4px;min-height:0;color:" +
+      (i <= _avalNota ? "#e8b93e" : "rgba(240,222,184,.45)");
+    b.onclick = (function(n){ return function(){
+      _avalNota = n; renderEstrelasAvaliacao();
+      $("btnEnviarAvaliacao").disabled = false;
+    }; })(i);
+    el.appendChild(b);
+  }
+}
+function fecharAvaliacao(){
+  $("modalAvaliacao").style.display = "none";
+  _avalAg = null; _avalNota = 0;
+}
+function enviarAvaliacaoCorte(){
+  if (!_avalAg || !_avalNota || !db) return;
+  var id = _avalAg.id, nota = _avalNota;
+  $("btnEnviarAvaliacao").disabled = true;
+  db.collection(COL_AG).doc(id).update({
+    avaliacao: nota,
+    avaliacaoEm: firebase.firestore.FieldValue.serverTimestamp()
+  }).then(function(){
+    fecharAvaliacao();
+    msg("Obrigado pela avaliação! " + "★".repeat(nota), true);
+  }).catch(function(e){
+    $("btnEnviarAvaliacao").disabled = false;
+    erroFirestore(e);
+    msg("Não consegui enviar agora. Tenta de novo.", false);
+  });
+}
+function dispensarAvaliacao(){
+  var id = _avalAg && _avalAg.id;
+  fecharAvaliacao();
+  if (id && db)
+    db.collection(COL_AG).doc(id).update({ avaliacaoDispensada: true }).catch(function(){});
+}
+
 /* ===== Lista de espera ===== */
 function entrarEspera(){
   var nome = $("esperaNome").value.trim();
@@ -1822,7 +1917,9 @@ function cardHistorico(a){
   div.innerHTML = '<div style="flex:1"><div class="hora">' + a.hora + " · " + dayLabel(a.data, dateKey(new Date())) + '</div><div class="det">' +
     escapeHtml(a.cliente) + " · " + escapeHtml(a.servico) +
     (ehMestre() ? " · " + escapeHtml(a.barbeiro) : "") +
-    (a.telefone ? "<br>" + escapeHtml(a.telefone) : "") + "</div></div>";
+    (a.telefone ? "<br>" + escapeHtml(a.telefone) : "") +
+    (a.avaliacao ? "<br><span style=\"color:#e8b93e\">" + "★".repeat(a.avaliacao) + "☆".repeat(5 - a.avaliacao) + "</span>" : "") +
+    "</div></div>";
   return div;
 }
 function cardCancelado(a){
@@ -2203,6 +2300,7 @@ function entrarCliente(){
     $("entradaSenha").value = "";
     btn.disabled = false;
     $("viewEntrada").classList.add("hidden");
+    setTimeout(function(){ verificarAvaliacao(true); }, 800);
     var b=document.getElementById("bonecoUsuario"); if(b) b.style.display="block";
   }
 }
@@ -2246,6 +2344,8 @@ if (typeof document !== "undefined" && document.getElementById("servicos")){
   }
   verificarLembretes();
   setInterval(verificarLembretes, 60000);
+  setTimeout(function(){ verificarAvaliacao(); }, 5000);
+  setInterval(function(){ verificarAvaliacao(); }, 300000);
   setInterval(function(){ if (!$("viewCliente").classList.contains("hidden")) carregarHorarios(); if (!$("viewBarbeiro").classList.contains("hidden")) carregarAgenda(); }, 3000);
 }
 </script>
@@ -2438,6 +2538,18 @@ function confirmarApp(texto, rotuloSim, mostrarSenha){
     <div style="color:#d9c08a">⚔ ✦ ⚔</div>
     <p id="agendadoTexto" style="margin:16px 0 6px;line-height:1.65;font-size:1.05rem"></p>
     <button class="big" style="margin-top:8px" onclick="document.getElementById('modalAgendado').style.display='none';verMeuAgendamento()">Perfeito</button>
+  </div>
+</div>
+
+<div id="modalAvaliacao" style="display:none;position:fixed;inset:0;z-index:190;background:rgba(4,8,20,.82);align-items:center;justify-content:center;padding:20px">
+  <div style="background:linear-gradient(160deg,#162c5c,#0e2049);border:3px double rgba(240,222,184,.8);border-radius:8px;padding:26px 22px;max-width:370px;width:100%;text-align:center;color:#f0deb8">
+    <div style="font-size:52px;line-height:1">💈</div>
+    <div style="font-family:Cinzel,Georgia,serif;font-weight:900;letter-spacing:.16em;text-transform:uppercase;font-size:1.25rem;margin:12px 0 6px">Como foi o corte?</div>
+    <div style="color:#d9c08a">⚔ ✦ ⚔</div>
+    <p id="avaliacaoTexto" style="margin:16px 0 6px;line-height:1.65;font-size:1.05rem"></p>
+    <div id="avaliacaoEstrelas" style="display:flex;justify-content:center;gap:6px;margin:10px 0 4px"></div>
+    <button class="big" id="btnEnviarAvaliacao" style="margin-top:10px" onclick="enviarAvaliacaoCorte()" disabled>Enviar avaliação</button>
+    <button class="ghost" style="width:100%;min-height:30px;padding:4px;margin-top:8px;color:var(--cream)" onclick="dispensarAvaliacao()">Agora não</button>
   </div>
 </div>
 
