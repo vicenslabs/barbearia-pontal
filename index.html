@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1633">
-<meta name="app-versao" content="1897531607">
+<meta name="app-versao" content="1897531608">
 <title>Barbearia Pontal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
@@ -996,6 +996,8 @@ function mostrarSecao(nome){ carregarAgenda(); try{sessionStorage.setItem("barbe
   $("proximoWrap").classList.toggle("hidden", !!nome);
   document.documentElement.style.overflow = nome ? "auto" : "hidden"; document.body.style.overflow = nome ? "auto" : "hidden";
   window.scrollTo(0,0);
+  if (nome === "historico" && typeof carregarHistorico === "function") carregarHistorico();
+  if (nome === "caixa" && typeof carregarCaixa === "function") carregarCaixa();
 }
 function abrirAgenda(){
   showView("agenda");
@@ -1956,10 +1958,17 @@ function salvarHistRetro(){
 }
 var histAba = "Atendidos";
 function carregarHistorico(){
-  var el = $("histLista"); if (!el || !db || !eu) return;
+  var el = $("histLista"); if (!el) return;
   if (!histDia) histDia = dateKey(new Date());
   botoes($("histAbas"), ["Atendidos", "Cancelados", "Avaliações"], histAba, function(t){ histAba = t; fecharHistRetro(); carregarHistorico(); });
   renderHistDias();
+  if (!db || !eu){
+    el.innerHTML = '<p class="hint">Carregando histórico…</p>';
+    if ((window._histTentativas = (window._histTentativas || 0) + 1) <= 10)
+      setTimeout(carregarHistorico, 1000);
+    return;
+  }
+  window._histTentativas = 0;
   el.innerHTML = '<p class="hint">Carregando histórico…</p>';
   db.collection(COL_AG).where("data", "==", histDia).get().then(function(snap){
     var ags = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; })
