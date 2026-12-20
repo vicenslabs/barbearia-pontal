@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1633">
-<meta name="app-versao" content="1897531608">
+<meta name="app-versao" content="1897531609">
 <title>Barbearia Pontal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
@@ -1156,7 +1156,7 @@ function carregarAgenda(){
         (a.status === "pendente" ? "<br><b>Pedido de última hora — confirma se dá tempo?</b>" : "") +
         (ehMestre() ? " · " + escapeHtml(a.barbeiro) : "") +
         (a.telefone ? "<br>" + escapeHtml(a.telefone) : "") +
-        (a.avaliacao ? (estrelasAoLado ? " " : "<br>") + "<span style=\"color:#e8b93e\">" + "★".repeat(a.avaliacao) + "☆".repeat(5 - a.avaliacao) + "</span>" : "") +
+        (a.avaliacao ? "<br>" + "<span style=\"color:#e8b93e\">" + "★".repeat(a.avaliacao) + "☆".repeat(5 - a.avaliacao) + "</span>" : "") +
         "</div></div>";
       var acoes = document.createElement("div"); acoes.className = "acoes";
       var linkWa = !a.telefone ? null : linkWhatsApp(a.telefone, "Olá " + a.cliente + "! Lembrete da Barbearia Pontal: seu horário é " +
@@ -1880,14 +1880,11 @@ function cancelarAgendamento(a){
    nome da semana inteiro + data, + mais dias / ↩ voltar na mesma linha
    voltando de 1 em 1. Mostra os últimos 15 dias (inclui domingo e
    feriado, que aparecem fechados); + mais dias anda pros dias anteriores. */
-function renderHistDias(){
+function renderHistDias(diasComRegistro){
   var hoje = dateKey(new Date());
   if (!histDia) histDia = hoje;
-  var todosDias = [];
-  for (var i = 14; i >= 0; i--){
-    var d = new Date(); d.setDate(d.getDate() - i);
-    todosDias.push(dateKey(d));
-  }
+  var todosDias = diasComRegistro || window._histDiasComRegistro || [];
+  if (!todosDias.length){ $("histDias").innerHTML = ""; return; }
   var ultimaPagina = Math.ceil(todosDias.length / 4) - 1;
   var pagina = window._histPagina || 0;
   if (window._ultimoHistDia !== histDia){
@@ -1905,13 +1902,13 @@ function renderHistDias(){
   btnVoltar.textContent = "↩ voltar";
   btnVoltar.style.gridColumn = "span 2"; btnVoltar.style.minHeight = "34px";
   btnVoltar.disabled = pagina === 0;
-  btnVoltar.onclick = function(){ window._histPagina = pagina - 1; renderHistDias(); };
+  btnVoltar.onclick = function(){ window._histPagina = pagina - 1; window._ultimoHistDia = histDia; renderHistDias(); };
   $("histDias").appendChild(btnVoltar);
   var btnMais = document.createElement("button");
   btnMais.textContent = "+ mais dias";
   btnMais.style.gridColumn = "span 2"; btnMais.style.minHeight = "34px";
   btnMais.disabled = pagina >= ultimaPagina;
-  btnMais.onclick = function(){ window._histPagina = pagina + 1; renderHistDias(); };
+  btnMais.onclick = function(){ window._histPagina = pagina + 1; window._ultimoHistDia = histDia; renderHistDias(); };
   $("histDias").appendChild(btnMais);
 }
 function cardHistorico(a, estrelasAoLado){
@@ -1920,7 +1917,7 @@ function cardHistorico(a, estrelasAoLado){
     escapeHtml(a.cliente) + " · " + escapeHtml(a.servico) +
     (ehMestre() ? " · " + escapeHtml(a.barbeiro) : "") +
     (a.telefone ? "<br>" + escapeHtml(a.telefone) : "") +
-    (a.avaliacao ? "<br><span style=\"color:#e8b93e\">" + "★".repeat(a.avaliacao) + "☆".repeat(5 - a.avaliacao) + "</span>" : "") +
+    (a.avaliacao ? (estrelasAoLado ? " " : "<br>") + "<span style=\"color:#e8b93e\">" + "★".repeat(a.avaliacao) + "☆".repeat(5 - a.avaliacao) + "</span>" : "") +
     "</div></div>";
   return div;
 }
@@ -1961,7 +1958,6 @@ function carregarHistorico(){
   var el = $("histLista"); if (!el) return;
   if (!histDia) histDia = dateKey(new Date());
   botoes($("histAbas"), ["Atendidos", "Cancelados", "Avaliações"], histAba, function(t){ histAba = t; fecharHistRetro(); carregarHistorico(); });
-  renderHistDias();
   if (!db || !eu){
     el.innerHTML = '<p class="hint">Carregando histórico…</p>';
     if ((window._histTentativas = (window._histTentativas || 0) + 1) <= 10)
@@ -1970,11 +1966,36 @@ function carregarHistorico(){
   }
   window._histTentativas = 0;
   el.innerHTML = '<p class="hint">Carregando histórico…</p>';
-  db.collection(COL_AG).where("data", "==", histDia).get().then(function(snap){
-    var ags = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; })
-      .filter(function(a){ return alvosVisiveis().indexOf(a.barbeiro) !== -1; });
+  var _ini = new Date(); _ini.setDate(_ini.getDate() - 14);
+  db.collection(COL_AG).where("data", ">=", dateKey(_ini)).get().then(function(snap){
     var barbeiros = ehMestre() && filtroBarbeiro !== "Todos" ? [filtroBarbeiro] : alvosVisiveis();
-    ags = ags.filter(function(a){ return barbeiros.indexOf(a.barbeiro) !== -1; });
+    var todos = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; })
+      .filter(function(a){ return barbeiros.indexOf(a.barbeiro) !== -1 && a.data <= dateKey(new Date()); });
+    var daAba = todos.filter(function(a){
+      return histAba === "Cancelados" ? a.status === "cancelado"
+        : histAba === "Avaliações" ? (a.status !== "cancelado" && a.avaliacao)
+        : a.status !== "cancelado" && a.status !== "pendente";
+    });
+    var dias = [];
+    daAba.forEach(function(a){ if (dias.indexOf(a.data) === -1) dias.push(a.data); });
+    /* últimos 3 dias sempre aparecem pra dar tempo de marcar retroativo;
+       depois disso, dia vazio some do histórico */
+    if (histAba === "Atendidos"){
+      for (var _i = 2; _i >= 0; _i--){
+        var _d = new Date(); _d.setDate(_d.getDate() - _i);
+        if (dias.indexOf(dateKey(_d)) === -1) dias.push(dateKey(_d));
+      }
+    }
+    dias.sort();
+    window._histDiasComRegistro = dias;
+    if (!dias.length){
+      renderHistDias(dias);
+      el.innerHTML = '<p class="hint">' + (histAba === "Cancelados" ? "Nenhum cancelado." : histAba === "Avaliações" ? "Nenhuma avaliação ainda." : "Nenhum atendimento ainda.") + '</p>';
+      return;
+    }
+    if (dias.indexOf(histDia) === -1) histDia = dias[dias.length - 1];
+    renderHistDias(dias);
+    var ags = todos.filter(function(a){ return a.data === histDia; });
     var slots = slotsForDate(histDia);
     el.innerHTML = "";
     if (histAba !== "Atendidos"){
