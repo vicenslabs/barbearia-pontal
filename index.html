@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1633">
-<meta name="app-versao" content="1897531606">
+<meta name="app-versao" content="1897531607">
 <title>Barbearia Pontal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
@@ -1154,7 +1154,7 @@ function carregarAgenda(){
         (a.status === "pendente" ? "<br><b>Pedido de última hora — confirma se dá tempo?</b>" : "") +
         (ehMestre() ? " · " + escapeHtml(a.barbeiro) : "") +
         (a.telefone ? "<br>" + escapeHtml(a.telefone) : "") +
-        (a.avaliacao ? "<br><span style=\"color:#e8b93e\">" + "★".repeat(a.avaliacao) + "☆".repeat(5 - a.avaliacao) + "</span>" : "") +
+        (a.avaliacao ? (estrelasAoLado ? " " : "<br>") + "<span style=\"color:#e8b93e\">" + "★".repeat(a.avaliacao) + "☆".repeat(5 - a.avaliacao) + "</span>" : "") +
         "</div></div>";
       var acoes = document.createElement("div"); acoes.className = "acoes";
       var linkWa = !a.telefone ? null : linkWhatsApp(a.telefone, "Olá " + a.cliente + "! Lembrete da Barbearia Pontal: seu horário é " +
@@ -1912,7 +1912,7 @@ function renderHistDias(){
   btnMais.onclick = function(){ window._histPagina = pagina + 1; renderHistDias(); };
   $("histDias").appendChild(btnMais);
 }
-function cardHistorico(a){
+function cardHistorico(a, estrelasAoLado){
   var div = document.createElement("div"); div.className = "card";
   div.innerHTML = '<div style="flex:1"><div class="hora">' + a.hora + " · " + dayLabel(a.data, dateKey(new Date())) + '</div><div class="det">' +
     escapeHtml(a.cliente) + " · " + escapeHtml(a.servico) +
@@ -1986,7 +1986,7 @@ function carregarHistorico(){
       tf.textContent = "⚔ Fechado nesse dia ⚔ — mas tem cliente marcado:";
       el.appendChild(tf);
       marcados.sort(function(a,b){ return a.hora < b.hora ? -1 : 1; })
-        .forEach(function(a){ el.appendChild(cardHistorico(a)); });
+        .forEach(function(a){ el.appendChild(cardHistorico(a, true)); });
       return;
     }
     var titulo = document.createElement("p"); titulo.className = "hint";
@@ -1995,7 +1995,7 @@ function carregarHistorico(){
     slots.forEach(function(hora){
       barbeiros.forEach(function(b){
         var a = ags.filter(function(x){ return x.barbeiro === b && x.hora === hora && x.status!=="cancelado"; })[0];
-        if (a){ el.appendChild(cardHistorico(a)); return; }
+        if (a){ el.appendChild(cardHistorico(a, true)); return; }
         var btn = document.createElement("button");
         btn.className = "card"; btn.style.width = "100%"; btn.style.opacity = ".75"; btn.style.textAlign = "left";
         btn.innerHTML = '<div style="flex:1"><div class="hora">' + hora + (ehMestre() ? " · " + escapeHtml(b) : "") +
