@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1633">
-<meta name="app-versao" content="1897531614">
+<meta name="app-versao" content="1897531615">
 <title>Barbearia Pontal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
@@ -1918,7 +1918,7 @@ function cardHistorico(a, estrelasAoLado){
     '</div><div class="det">' +
     escapeHtml(a.cliente) +
     (a.telefone ? " · " + escapeHtml(a.telefone) : "") +
-    " · " + escapeHtml(a.servico) +
+    " · " + escapeHtml(String(a.servico).replace("Corte + Barba","Corte+Barba")) +
     (a.avaliacao && !estrelasAoLado ? " <span style=\"color:#e8b93e\">" + "★".repeat(a.avaliacao) + "☆".repeat(5 - a.avaliacao) + "</span>" : "") +
     (ehMestre() ? " · " + escapeHtml(a.barbeiro) : "") +
     "</div></div>";
