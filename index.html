@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1633">
-<meta name="app-versao" content="1897531616">
+<meta name="app-versao" content="1897531617">
 <title>Barbearia Pontal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
@@ -1384,7 +1384,7 @@ function renderPausasLista(){
         (pp.tipo === "abertura" ? "Aberto neste feriado" :
         (pp.tipo === "encerrado" ? "Não atende mais hoje" : "Pausa / almoço"));
       div.innerHTML = '<div><div class="hora">' +
-        ((pp.tipo && pp.tipo !== "encerrado") ? dayLabel(dia, dateKey(new Date())) : pp.inicio + " – " + pp.fim) +
+        ((pp.tipo && pp.tipo !== "encerrado") ? dayLabel(dia, dateKey(new Date())) : pp.inicio + " – " + (pp.fim === "23:59" ? (parseKey(dia).getDay() === 1 ? "17:00" : "20:00") : pp.fim)) +
         '</div><div class="det">' + rotulo +
         (ehMestre() ? " · " + escapeHtml(pp.barbeiro) : "") + '</div></div>';
       var btn = document.createElement("button"); btn.className = "danger"; btn.textContent = "Remover";
@@ -1412,7 +1412,8 @@ function encerrarHoje(){
         var ps=[]; s2.docs.forEach(function(doc){ if (doc.data().tipo === "encerrado") ps.push(doc.ref.delete()); });
         return Promise.all(ps);
       }).then(function(){
-        return db.collection(COL_PA).add({ barbeiro: alvo, data: hoje, inicio: agora, fim: "23:59", tipo: "encerrado" });
+        var fimDia = new Date().getDay() === 1 ? "17:00" : "20:00";
+        return db.collection(COL_PA).add({ barbeiro: alvo, data: hoje, inicio: agora, fim: fimDia, tipo: "encerrado" });
       }).then(function(){
         msg(alvo + " não atende mais hoje. Cliente não agenda mais com ele hoje.", true);
         renderAgenda(); renderCliente();
